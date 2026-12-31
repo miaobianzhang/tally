@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -14,7 +15,7 @@ import { useTally } from '../hooks/useTally';
 import { useTheme } from '../theme/ThemeProvider';
 import { useThemedStyles } from '../theme/useThemedStyles';
 import type { ThemeColors } from '../theme/types';
-import { spacing } from '../theme';
+import { radius, spacing } from '../theme';
 import {
   formatClockTime,
   formatDateLabel,
@@ -27,7 +28,8 @@ import { TimerButton } from './TimerButton';
 export function TimerScreen() {
   const { colors, background } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { hydrated, busy, timer, elapsedMs, start, stop } = useTally();
+  const { hydrated, busy, timer, elapsedMs, start, stop, addManualRecord } =
+    useTally();
   const { profile } = useProfile();
   const now = useDayKey();
   const { width } = useWindowDimensions();
@@ -40,6 +42,7 @@ export function TimerScreen() {
       ? '等待记录'
       : '准备开始';
   const buttonDisabled = !hydrated || busy || isPending;
+  const addDisabled = !hydrated || busy || timer.status !== 'idle';
   const timerFontSize = Math.min(72, Math.max(48, width * 0.185));
   const hasCustomBackground =
     background.kind === 'preset' || background.kind === 'image';
@@ -50,6 +53,11 @@ export function TimerScreen() {
     } else {
       void start();
     }
+  };
+
+  const handleAdd = () => {
+    if (addDisabled) return;
+    void addManualRecord();
   };
 
   if (!hydrated) {
@@ -79,7 +87,24 @@ export function TimerScreen() {
               onPress={() => router.push('/settings')}
             />
           </View>
-          <Text style={styles.date}>{formatDateLabel(now)}</Text>
+          <View style={styles.headerRight}>
+            <Text style={styles.date}>{formatDateLabel(now)}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="手动添加时间记录"
+              accessibilityHint="直接录入一段时间，不计时"
+              accessibilityState={{ disabled: addDisabled }}
+              disabled={addDisabled}
+              onPress={handleAdd}
+              style={({ pressed }) => [
+                styles.addButton,
+                addDisabled && styles.addButtonDisabled,
+                pressed && !addDisabled && styles.pressed,
+              ]}
+            >
+              <Text style={styles.addText}>+ 添加</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.timerArea}>
@@ -162,6 +187,30 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   date: {
     fontSize: 13,
     color: colors.mutedOnPage,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  addButton: {
+    height: 32,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addButtonDisabled: {
+    opacity: 0.4,
+  },
+  addText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondaryOnPage,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   timerArea: {
     flex: 1,

@@ -46,3 +46,6 @@ builds/
 # generated native folders
 /ios
 /android
+
+# pi agent
+/.pi/

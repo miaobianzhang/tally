@@ -29,6 +29,7 @@ import {
   addDays,
   formatFullDateWithYear,
 } from '../utils/dateRange';
+import { confirmAction } from '../utils/confirm';
 import { hapticNotificationSuccess } from '../utils/haptics';
 import { normalizePlanTitle, planPeriodLabel } from '../utils/plans';
 import { dayStart } from '../utils/time';
@@ -99,24 +100,23 @@ export function PlanItemSheet({
   const confirmDelete = () => {
     if (!plan || busy) return;
 
-    Alert.alert('删除这条计划？', '删除后无法恢复。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const removed = await removePlan(plan.id);
-            if (removed) {
-              hapticNotificationSuccess();
-              onClose();
-            } else {
-              Alert.alert('删除失败', '请重试。');
-            }
-          })();
-        },
-      },
-    ]);
+    void confirmAction({
+      title: '删除这条计划？',
+      message: '删除后无法恢复。',
+      confirmLabel: '删除',
+      destructive: true,
+    }).then((ok) => {
+      if (!ok) return;
+      void (async () => {
+        const removed = await removePlan(plan.id);
+        if (removed) {
+          hapticNotificationSuccess();
+          onClose();
+        } else {
+          Alert.alert('删除失败', '请重试。');
+        }
+      })();
+    });
   };
 
   const titleText = editing

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -21,6 +20,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useThemedStyles } from '../../theme/useThemedStyles';
 import type { ThemeColors } from '../../theme/types';
 import { radius, spacing } from '../../theme';
+import { confirmAction } from '../../utils/confirm';
 import { hapticSelection } from '../../utils/haptics';
 
 interface SyncSetupSheetProps {
@@ -74,23 +74,18 @@ export function SyncSetupSheet({ onClose }: SyncSetupSheetProps) {
   };
 
   const handleDisconnect = () => {
-    Alert.alert(
-      '断开同步',
-      '只清除这台设备保存的坚果云凭据，不会删除本机数据或云端文件。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '断开',
-          style: 'destructive',
-          onPress: () => {
-            void disconnect().then(() => {
-              hapticSelection();
-              setEditing(true);
-            });
-          },
-        },
-      ],
-    );
+    void confirmAction({
+      title: '断开同步',
+      message: '只清除这台设备保存的坚果云凭据，不会删除本机数据或云端文件。',
+      confirmLabel: '断开',
+      destructive: true,
+    }).then((ok) => {
+      if (!ok) return;
+      void disconnect().then(() => {
+        hapticSelection();
+        setEditing(true);
+      });
+    });
   };
 
   return (

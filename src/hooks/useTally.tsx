@@ -26,6 +26,9 @@ import type {
 } from '../types';
 import { createId } from '../utils/id';
 
+/** 手动补录默认时长：结束时刻为当前分钟，往前推 30 分钟。 */
+const MANUAL_DEFAULT_MS = 30 * 60_000;
+
 interface TallyContextValue {
   hydrated: boolean;
   busy: boolean;
@@ -34,8 +37,13 @@ interface TallyContextValue {
   lastCategory: CategoryId;
   elapsedMs: number;
   start: (prefill?: TimerPrefill) => Promise<boolean>;
+  addManualRecord: () => Promise<boolean>;
   stop: () => Promise<void>;
-  savePending: (activity: string, category: CategoryId) => Promise<boolean>;
+  savePending: (
+    activity: string,
+    category: CategoryId,
+    range?: { startedAt: number; endedAt: number },
+  ) => Promise<boolean>;
   discardPending: () => Promise<void>;
   updateSession: (
     id: string,
@@ -177,6 +185,38 @@ export function TallyProvider({ children }: { children: ReactNode }) {
     [hydrated, timer.status],
   );
 
+  /** 手动补录：不计时，直接生成一段待保存的记录，复用记录弹窗填内容/改时间。 */
+  const addManualRecord = useCallback(async (): Promise<boolean> => {
+    if (!hydrated || busyRef.current || timer.status !== 'idle') {
+      return false;
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+
+    const endedAt = Math.floor(Date.now() / 60_000) * 60_000;
+    const next: TimerState = {
+      status: 'pending',
+      id: createId(),
+      startedAt: endedAt - MANUAL_DEFAULT_MS,
+      endedAt,
+    };
+
+    try {
+      await saveTimer(next);
+      setTimer(next);
+      setNow(Date.now());
+      return true;
+    } catch (error) {
+      console.warn('[tally] manual record failed', error);
+      Alert.alert('无法添加记录', '数据保存失败，请重试。');
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [hydrated, timer.status]);
+
   const stop = useCallback(async () => {
     if (!hydrated || busyRef.current || timer.status !== 'running') return;
 
@@ -205,23 +245,32 @@ export function TallyProvider({ children }: { children: ReactNode }) {
   }, [hydrated, timer]);
 
   const savePending = useCallback(
-    async (activity: string, category: CategoryId): Promise<boolean> => {
+    async (
+      activity: string,
+      category: CategoryId,
+      range?: { startedAt: number; endedAt: number },
+    ): Promise<boolean> => {
       if (busyRef.current || timer.status !== 'pending') return false;
 
       const trimmed = activity.trim();
       if (!trimmed) return false;
 
+      const pending = timer;
+      const startedAt = range?.startedAt ?? pending.startedAt;
+      const endedAt = range?.endedAt ?? pending.endedAt;
+      if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) return false;
+      if (endedAt <= startedAt) return false;
+
       busyRef.current = true;
       setBusy(true);
 
-      const pending = timer;
       const now = Date.now();
       const session: Session = {
         id: pending.id,
         activity: trimmed,
         category,
-        startedAt: pending.startedAt,
-        endedAt: pending.endedAt,
+        startedAt,
+        endedAt,
         createdAt: now,
         updatedAt: now,
       };
@@ -316,6 +365,7 @@ export function TallyProvider({ children }: { children: ReactNode }) {
       lastCategory: effectiveLastCategory,
       elapsedMs,
       start,
+      addManualRecord,
       stop,
       savePending,
       discardPending,
@@ -330,6 +380,7 @@ export function TallyProvider({ children }: { children: ReactNode }) {
       effectiveLastCategory,
       elapsedMs,
       start,
+      addManualRecord,
       stop,
       savePending,
       discardPending,
